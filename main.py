@@ -9,6 +9,7 @@ the first CLI argument, or set ``DATA_VALIDATOR_PAYLOAD_FILE``, or pipe JSON on 
 - ``weekly_report`` — weekly ops report to Slack
 - ``redivis_individual_release`` — Airtable ↔ Redivis individual provisioning
 - ``special_dataset_validation`` — Airtable special rows → raw + processed dataset
+- ``force_data_refresh`` — refresh every site that already has a processed release
 - ``migrate_scheduler_jobs`` — migrate daily cron jobs to the Cloud Run Job API
 
 For ``data_validation``, the payload matches ``DatasetParameters`` (same as before,
@@ -128,6 +129,44 @@ def _run_weekly_report(data: dict) -> int:
     return 0
 
 
+def _run_force_data_refresh(data: dict) -> int:
+    from force_data_refresh import parse_update, run_force_data_refresh
+
+    try:
+        update = parse_update(data.get("update"))
+    except ValueError as e:
+        logging.error("force_data_refresh %s", e)
+        return 1
+
+    dry_run = data.get("dry_run", False)
+    if isinstance(dry_run, str):
+        dry_run = dry_run.strip().lower() in ("1", "true", "yes")
+    else:
+        dry_run = bool(dry_run)
+
+    try:
+        summary = run_force_data_refresh(
+            update=update,
+            dry_run=dry_run,
+            runtime="cloud",
+        )
+    except Exception:
+        logging.exception("force_data_refresh failed")
+        return 1
+
+    logging.info(
+        "force_data_refresh update=%s dry_run=%s started=%s failed=%s skipped=%s",
+        summary.get("update"),
+        dry_run,
+        len(summary.get("started") or []),
+        len(summary.get("failed") or []),
+        len(summary.get("skipped") or []),
+    )
+    if dry_run:
+        return 0
+    return 1 if summary.get("failed") else 0
+
+
 def _run_migrate_scheduler_jobs(data: dict) -> int:
     from shared.scheduler_services import SchedulerServices
 
@@ -233,6 +272,8 @@ def main() -> int:
         return _run_redivis_individual_release(payload)
     if operation == "special_dataset_validation":
         return _run_special_dataset_validation(payload)
+    if operation == "force_data_refresh":
+        return _run_force_data_refresh(payload)
     if operation == "migrate_scheduler_jobs":
         return _run_migrate_scheduler_jobs(payload)
 

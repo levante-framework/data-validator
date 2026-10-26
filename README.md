@@ -96,6 +96,7 @@ Optional top-level `operation` (default `data_validation`):
 | `weekly_report` | Weekly ops report to Slack |
 | `redivis_individual_release` | Per-site scheduler + Redivis provisioning |
 | `special_dataset_validation` | Build a multi-site raw/processed dataset from Airtable Special Dataset rows |
+| `force_data_refresh` | Refresh every site that already has a processed Redivis release |
 
 ### Data validation example
 
@@ -223,6 +224,15 @@ verification/writeback and still sends Slack:
 {"operation": "open_assignments_sync", "dry_run": false}
 ```
 
+```json
+{"operation": "force_data_refresh", "update": null, "dry_run": false}
+```
+
+`update` is copied onto each per-site job. Omit or `null` force-uploads raw and
+releases processed. `"raw"` stops after the raw release. `"processed"` leaves
+raw in place and only runs the notebook. `dry_run: true` lists the sites
+without starting jobs. The same switch is `python force_data_refresh.py --update processed`.
+
 ## Local development
 
 ### Python (no Docker)
@@ -302,7 +312,7 @@ API-Key: <validator api key>
 ```
 
 Optional `"operation"` for auxiliary jobs: `weekly_report`, `open_assignments_sync`,
-`redivis_individual_release`, `migrate_scheduler_jobs`.
+`redivis_individual_release`, `force_data_refresh`, `migrate_scheduler_jobs`.
 
 ### Postman / curl example
 
@@ -324,12 +334,18 @@ only launches it and returns immediately with execution metadata.
 python trigger_job.py payload.json
 ```
 
-**Force refresh** every Dataset row whose `Redivis processed dataset last update` is set. Each job force-uploads raw, runs the notebook, releases the processed dataset, and posts Slack:
+**Force refresh** every Dataset row whose `Redivis processed dataset last update` is set. Each job force-uploads raw, runs the notebook, releases the processed dataset, and posts Slack. `--update processed` leaves raw in place. The same body can be POSTed to the HTTP trigger or set as a Scheduler payload:
+
+```json
+{"operation": "force_data_refresh", "update": "processed"}
+```
 
 ```bash
 python force_data_refresh.py --dry-run
 python force_data_refresh.py                  # Cloud Run Job per site
 python force_data_refresh.py --runtime local  # this machine, one site at a time
+python force_data_refresh.py --update processed
+python force_data_refresh.py --update raw --dry-run
 ```
 
 **gcloud** with a JSON file:
