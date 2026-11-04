@@ -129,7 +129,6 @@ def build_refresh_payload(
         "orgs": [
             {
                 "org_id": dataset_id,
-                "is_guest": False,
                 "filters": {
                     "org_filter": {
                         "key": "districts",
