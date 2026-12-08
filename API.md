@@ -130,7 +130,7 @@ Runs processing after a new raw release and **releases the processed dataset**.
   "update": "processed",
   "release_processed_dataset": true,
   "send_slack": true,
-  "orgs": [ { "org_id": "rfp1-sheffield-gb-main-raw", "is_guest": false, "filters": { "org_filter": { "key": "districts", "operator": "array_contains_any", "value": ["UgLeW6VgHJx1UFVXdrvF"] } } } ]
+  "orgs": [ { "org_id": "rfp1-sheffield-gb-main-raw", "filters": { "org_filter": { "key": "districts", "operator": "array_contains_any", "value": ["UgLeW6VgHJx1UFVXdrvF"] } } } ]
 }
 ```
 
@@ -232,6 +232,37 @@ archived/disabled themselves). Quiet means the validator ran and every compared
 count is unchanged. Empty/schema-only raws (every table is the single
 `schema_row`) are listed in a separate section and omitted from
 active/quiet/missing.
+
+---
+
+## `daily_redivis_datasets_report`
+
+End-of-day raw / processed version summary for `#daily-redivis-datasets-report`.
+Cloud Scheduler runs this at **1:30pm PT**, after the per-site jobs that start
+between 12:00 and 12:29 PT.
+
+```json
+{
+  "operation": "daily_redivis_datasets_report",
+  "dry_run": false
+}
+```
+
+| Field | Required | Default | Meaning |
+|-------|----------|---------|---------|
+| `operation` | **yes** | — | Must be `daily_redivis_datasets_report`. |
+| `dry_run` | no | `false` | `true`: build the message and do not post Slack. |
+
+The message lists sites whose run failed and sites whose raw or processed
+version changed today. Processed `before → after` comes from that day's
+Firestore log. Raw is `released` or `unchanged` from the same log. A failure
+is listed even when raw was also released. A newer execution that is still
+running, or that failed before writing a log, overrides an earlier log.
+Unchanged sites are a count. A per-site execution still going at report time
+is listed under still running. Sites with no log and no execution today are
+listed under no run. Posts only to Secret Manager secret
+`slackDailyRedivisDatasetsReportWebHook` (no fallback to `validator-info`).
+The job exits non-zero if that post fails.
 
 ---
 
