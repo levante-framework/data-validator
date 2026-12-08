@@ -130,7 +130,7 @@ Runs processing after a new raw release and **releases the processed dataset**.
   "update": "processed",
   "release_processed_dataset": true,
   "send_slack": true,
-  "orgs": [ { "org_id": "rfp1-sheffield-gb-main-raw", "is_guest": false, "filters": { "org_filter": { "key": "districts", "operator": "array_contains_any", "value": ["UgLeW6VgHJx1UFVXdrvF"] } } } ]
+  "orgs": [ { "org_id": "rfp1-sheffield-gb-main-raw", "filters": { "org_filter": { "key": "districts", "operator": "array_contains_any", "value": ["UgLeW6VgHJx1UFVXdrvF"] } } } ]
 }
 ```
 
