@@ -125,7 +125,6 @@ class LevanteTrial(TrialBase):
     corpus_trial_type: Optional[Any] = None
     response_location: Optional[Any] = None
     distractors: Optional[str] = None
-    trial_mode: Optional[str] = None
 
     # For some roar tasks
     theta_estimate: Optional[float] = None  # Union[float, str]
@@ -456,8 +455,6 @@ class LevanteUser(UserBase):
     # Firestore birthDateUpdatedAt. A change vs the previous users export
     # forces a new raw release so run ages are recomputed.
     birth_date_updated_at: Optional[datetime] = None
-    sex: Optional[str] = None
-    grade: Optional[int] = None
 
     valid_user: Optional[bool] = None
     validation_msg_user: Optional[str] = None
@@ -737,7 +734,6 @@ class SurveyResponse(BaseModel):
 
 class SiteBase(BaseModel):
     site_id: str
-    site_abbreviation: Optional[str] = None
     site_name: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -746,27 +742,14 @@ class SiteBase(BaseModel):
 class CohortBase(BaseModel):
     cohort_id: str
     cohort_name: str
-    cohort_abbreviation: Optional[str] = None
-    tags: Optional[str] = None
     created_at: Optional[datetime] = None
     last_updated: Optional[datetime] = None
-
-    @field_validator("tags", mode="before")
-    def normalize_response_nan(cls, v):
-        """
-        Convert 'nan' strings or float('nan') to None (Firestore NULL).
-        """
-        if v is None:
-            return None
-        else:
-            return str(v)
 
 
 class SchoolBase(BaseModel):
     school_id: str
     district_id: str
     school_name: str
-    school_abbreviation: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -776,8 +759,6 @@ class ClassBase(BaseModel):
     school_id: str
     district_id: str
     class_name: str
-    class_abbreviation: Optional[str] = None
-    grade: Optional[Union[str, int]] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -798,7 +779,6 @@ class VariantBase(BaseModel):
     corpus: Optional[str] = None
     key_helpers: Optional[bool] = None
     language: Optional[str] = None
-    cat: Optional[bool] = None
     adaptive: bool = False
     max_incorrect: Optional[int] = None
     max_time: Optional[int] = None
@@ -816,8 +796,8 @@ class VariantBase(BaseModel):
 
     _LANGUAGE_BCP47_PATTERN = re.compile(r"^[a-z]{2}-[A-Z]{2}$")
 
-    @field_validator("cat", mode="before")
-    def coerce_cat(cls, v):
+    @staticmethod
+    def _coerce_cat(v) -> Optional[bool]:
         """Coerce Firestore ``params.cat`` (bool/str/None) to bool/None."""
         if v is None:
             return None
@@ -831,6 +811,24 @@ class VariantBase(BaseModel):
                 return False
             return None
         return None
+
+    @model_validator(mode="before")
+    @classmethod
+    def set_adaptive_from_cat(cls, data):
+        """
+        Prefer explicit ``params.cat`` for adaptivity; when absent, fall back to
+        the legacy heuristic of ``'adaptive'`` in ``variant_name``.
+        ``cat`` is not exported as a model field.
+        """
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        cat_val = cls._coerce_cat(data.pop("cat", None))
+        if cat_val is not None:
+            data["adaptive"] = cat_val
+        else:
+            data["adaptive"] = "adaptive" in (data.get("variant_name") or "").lower()
+        return data
 
     @field_validator("language", mode="before")
     def normalize_language(cls, v):
@@ -864,18 +862,6 @@ class VariantBase(BaseModel):
             return lang
 
         return code
-
-    @model_validator(mode="after")
-    def set_adaptive(self):
-        """
-        Prefer explicit ``params.cat`` for adaptivity; when absent, fall back to
-        the legacy heuristic of ``'adaptive'`` in ``variant_name``.
-        """
-        if self.cat is not None:
-            self.adaptive = self.cat
-        else:
-            self.adaptive = "adaptive" in (self.variant_name or "").lower()
-        return self
 
     @model_validator(mode="after")
     def check_language_format(self):

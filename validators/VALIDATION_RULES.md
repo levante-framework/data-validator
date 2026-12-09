@@ -57,7 +57,7 @@ For each org in a request:
 | `user_id` | `str` | Required |
 | `user_type` | `str` | Required (e.g. `student`, `teacher`, `parent`) |
 
-Optional fields include `birth_year`, `birth_month`, `birth_date_updated_at`, `sex`, `grade`, `parent1_id`, `parent2_id`, `teacher_id`, timestamps, etc. Firestore `assessmentPid` is not exported.
+Optional fields include `birth_year`, `birth_month`, `birth_date_updated_at`, `parent1_id`, `parent2_id`, `teacher_id`, timestamps, etc. Firestore `assessmentPid`, `email`, `email_verified`, `sex`, and `grade` are not exported.
 
 `birth_date_updated_at` is Firestore `birthDateUpdatedAt` (a timestamp; a date-only `YYYY-MM-DD` value is stored as midnight UTC). It is exported on every user row (`null` when unset). If any user already in the previous GCS `users` file has a different value, the raw dataset is re-uploaded and released even when row counts and schema shape are unchanged. Tables upload in schema-registry order, so `users` is written before `runs` and `age` is recomputed from the current birth year/month.
 
@@ -202,7 +202,7 @@ valid_run = True  iff  validation_msg_run is empty
 Trials are skipped entirely when any of the following hold:
 
 - `"instruction"` in `assessment_stage` (case-insensitive)
-- `"display"` in `trial_mode` (case-insensitive)
+- `"display"` in raw Firestore `trial_mode` (case-insensitive; `trial_mode` itself is not exported)
 - `"training"` in `corpus_trial_type` (case-insensitive)
 
 ### Practice vs test trials
@@ -316,8 +316,7 @@ valid_trial = True  iff  validation_msg_trial is empty
 | Field | Rule |
 |-------|------|
 | `language` | `en` → `en-US`, `es` → `es-CO`, `de` → `de-DE`; regional tags (e.g. `es-AR`, `en-us`) → `language-REGION` with region uppercased (`es-AR`, `en-US`); other non-empty values kept as trimmed text (no `Other(...)` wrapper); blank/`None` → `None` |
-| `cat` | From Firestore `params.cat` (optional); coerced from bool/str (`true`/`1`/`yes`, `false`/`0`/`no`/blank → bool; other strings → `None`); used for adaptive detection |
-| `adaptive` | Prefer `cat` when present (`adaptive = cat`); if `cat` is absent/`None`, `True` when `variant_name` contains `"adaptive"` (case-insensitive), else `False` |
+| `adaptive` | Derived from Firestore `params.cat` when present (coerced from bool/str: `true`/`1`/`yes` → `True`, `false`/`0`/`no`/blank → `False`, other strings → ignored; `cat` itself is not exported); if `cat` is absent/unparseable, `True` when `variant_name` contains `"adaptive"` (case-insensitive), else `False` |
 
 ### Business validation
 
