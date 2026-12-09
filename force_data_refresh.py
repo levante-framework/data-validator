@@ -184,11 +184,18 @@ def run_force_data_refresh(
     started = []
     failed = []
     for item in ready:
-        payload = build_refresh_payload(
-            dataset_id=item["dataset_id"],
-            site_id=item["site_id"],
-            update=update,
-        )
+        try:
+            payload = build_refresh_payload(
+                dataset_id=item["dataset_id"],
+                site_id=item["site_id"],
+                update=update,
+            )
+        except Exception as e:
+            failed.append(
+                {"dataset_id": item["dataset_id"], "error": f"{type(e).__name__}: {e}"}
+            )
+            print(f"ERROR {item['dataset_id']} {type(e).__name__}: {e}", file=sys.stderr)
+            continue
         if dry_run:
             print(json.dumps({"runtime": runtime, "site": item, "payload": payload}, indent=2))
             continue
