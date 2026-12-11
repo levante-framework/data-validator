@@ -1,6 +1,6 @@
 
 config = {
-    'VERSION': '1.9.42',
+    'VERSION': '1.9.43',
     'INSTANCE': 'LEVANTE',
     'EXTERNAL_DATA_BUCKET_NAME': 'levante-external-data',
     'ADMIN_SERVICE_ACCOUNT_SECRET_ID': 'adminServiceAccount',
@@ -63,7 +63,10 @@ config = {
     'REDIVIS_PROCESS_NOTEBOOK_NAME': 'process_dataset',
     # Shared notebook: per-site jobs may hit "Notebook is already running". Wait/retry
     # until free (total budget), with exponential backoff between attempts.
-    'REDIVIS_PROCESS_BUSY_RETRY_MAX_SECONDS': 3600,
+    # 6 hours. Recent process_dataset sessions finish about 7 minutes apart
+    # (90th percentile about 15). Two notebooks at that pace cover ~48 sites
+    # before a waiting job gives up. Cloud Run task timeout is 24 hours.
+    'REDIVIS_PROCESS_BUSY_RETRY_MAX_SECONDS': 21600,
     'REDIVIS_PROCESS_BUSY_RETRY_INITIAL_SECONDS': 30,
     'REDIVIS_PROCESS_BUSY_RETRY_MAX_SLEEP_SECONDS': 120,
     'REDIVIS_PROCESS_BUSY_POLL_SECONDS': 30,
