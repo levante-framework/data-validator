@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 
 import settings
 from shared import utils
@@ -152,16 +153,33 @@ def _run_local(payload: dict) -> int:
     return _run_data_validation(dict(payload))
 
 
+def _cloud_stagger_seconds(
+    *, site_count: int, update: str | None, runtime: str, dry_run: bool
+) -> float:
+    """Spread cloud starts across the scheduler stagger window when process_dataset will run."""
+    if dry_run or runtime != "cloud" or update == "raw" or site_count <= 1:
+        return 0.0
+    window_minutes = float(
+        settings.config.get("CLOUD_SCHEDULER_STAGGER_WINDOW_MINUTES", 30)
+    )
+    if window_minutes <= 0:
+        return 0.0
+    return min(300.0, (window_minutes * 60.0) / site_count)
+
+
 def run_force_data_refresh(
     *,
     update: str | None = None,
     dry_run: bool = False,
     runtime: str = "cloud",
+    stagger_seconds: float | None = None,
 ) -> dict:
     """
     Refresh every Airtable site that already has a processed last-update date.
 
-    ``runtime="cloud"`` starts one Cloud Run Job per site.
+    ``runtime="cloud"`` starts one Cloud Run Job per site, staggered across
+    ``CLOUD_SCHEDULER_STAGGER_WINDOW_MINUTES`` when ``update != "raw"`` so
+    child jobs do not all contend for the 2-notebook ``process_dataset`` pool.
     ``runtime="local"`` runs the pipeline in this process.
     """
     utils.setup_project_environment()
@@ -170,8 +188,18 @@ def run_force_data_refresh(
         raise ValueError('runtime must be "cloud" or "local"')
 
     ready, skipped = list_refresh_sites()
+    delay_s = (
+        _cloud_stagger_seconds(
+            site_count=len(ready),
+            update=update,
+            runtime=runtime,
+            dry_run=dry_run,
+        )
+        if stagger_seconds is None
+        else max(0.0, float(stagger_seconds))
+    )
     print(
-        f"runtime={runtime} update={update or 'null'} "
+        f"runtime={runtime} update={update or 'null'} stagger_s={delay_s:.1f} "
         f"sites with processed last update: "
         f"{len(ready)} ready, {len(skipped)} skipped"
     )
@@ -218,6 +246,8 @@ def run_force_data_refresh(
             started.append({"dataset_id": item["dataset_id"], "execution": "local"})
             print(f"FINISHED local {item['dataset_id']}")
             continue
+        if started and delay_s > 0:
+            time.sleep(delay_s)
         try:
             result = start_validation_job(payload=payload)
         except Exception as e:

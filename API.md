@@ -191,6 +191,7 @@ Processed only (existing raw, no Firestore pull):
 | `dry_run` | no | `false` | `true`: list the sites and payloads without starting jobs. |
 
 Rows with an empty processed-date column, or with no Firestore site id, are skipped.
+Cloud starts are staggered across `CLOUD_SCHEDULER_STAGGER_WINDOW_MINUTES` (30 min, capped at 5 min between sites) when `update` is `null` or `"processed"` so child jobs do not all contend for the 2-notebook `process_dataset` pool.
 A failed site start makes the parent job exit non-zero. A retry launches the full set again.
 
 ---
