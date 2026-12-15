@@ -161,6 +161,41 @@ Runs processing after a new raw release and **releases the processed dataset**.
 
 ---
 
+## `force_data_refresh`
+
+Reads the Airtable Dataset table and starts one Cloud Run Job per site whose
+`Redivis processed dataset last update` is set. `update` is copied onto each
+per-site `data_validation` payload (`null` / `"raw"` / `"processed"`).
+
+```json
+{
+  "operation": "force_data_refresh",
+  "update": null,
+  "dry_run": false
+}
+```
+
+Processed only (existing raw, no Firestore pull):
+
+```json
+{
+  "operation": "force_data_refresh",
+  "update": "processed"
+}
+```
+
+| Field | Required | Default | Meaning |
+|-------|----------|---------|---------|
+| `operation` | **yes** | — | Must be `force_data_refresh`. |
+| `update` | no | `null` | Passed through to every site. `null` / omit: force-upload raw, run `process_dataset`, release processed. `"raw"`: force-upload raw and skip `process_dataset`. `"processed"`: leave the current raw release in place and only run `process_dataset`. |
+| `dry_run` | no | `false` | `true`: list the sites and payloads without starting jobs. |
+
+Rows with an empty processed-date column, or with no Firestore site id, are skipped.
+Cloud starts are staggered across `CLOUD_SCHEDULER_STAGGER_WINDOW_MINUTES` (30 min, capped at 5 min between sites) when `update` is `null` or `"processed"` so child jobs do not all contend for the 2-notebook `process_dataset` pool.
+A failed site start makes the parent job exit non-zero. A retry launches the full set again.
+
+---
+
 ## `weekly_report`
 
 ```json

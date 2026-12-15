@@ -97,6 +97,7 @@ Optional top-level `operation` (default `data_validation`):
 | `daily_redivis_datasets_report` | End-of-day raw/processed version summary to Slack |
 | `redivis_individual_release` | Per-site scheduler + Redivis provisioning |
 | `special_dataset_validation` | Build a multi-site raw/processed dataset from Airtable Special Dataset rows |
+| `force_data_refresh` | Refresh every site that already has a processed Redivis release |
 
 ### Data validation example
 
@@ -132,7 +133,7 @@ Notes:
 - `update`: omit or `null` keeps the full path (raw upload, then `process_dataset`). `"raw"` releases raw only and does not run the notebook. `"processed"` skips the Firestore pull, GCS write, and raw Redivis upload, then runs `process_dataset` on the existing `*-raw` dataset and releases processed (unless `release_processed_dataset` is `false`). `dataset_id` must end with `-raw` for `"processed"`. Existing cron jobs omit this field and need no change.
 - Raw exports whose tables are only the appended `schema_row` (every table has one row) also skip `process_dataset` and do not release a processed companion. That covers empty sites such as `rfp1-donders-intl-ys-raw` / `rfp1-calgary-intl-ys-raw`. Sites with real rows (for example `rfp1-utdt-intl-ys-raw`) still process. Cron payloads need no change. Those template/schema-only sites do **not** post a daily Slack summary (GCS or notebook failures still Slack). The weekly report lists them in a separate schema-only section instead of active/quiet/missing.
 - `release_processed_dataset`: if `true` (default), after a successful notebook run the validator **releases** the unmarked processed dataset. Omit/`null`/`true` keep that default (no cron changes). Set `false` to leave processed `next` unreleased and skip the Airtable processed-date stamp.
-- After a new raw release, the job idle-claims a `process_dataset` notebook from `REDIVIS_PROCESS_WORKFLOW_POOL` (`process_dataset:zr0v` and `process_dataset_copy1:y0tn`). A Firestore lease on the admin DB (`locks/process_dataset_*`) is taken before re-pointing that copy, held until our notebook job finishes, and heartbeated so a crash expires. If every copy is busy or leased, the job waits up to `REDIVIS_PROCESS_BUSY_RETRY_MAX_SECONDS` (default 1 hour). On `Notebook is already running` or a held lease, it tries the other copy immediately. Cron payloads are unchanged.
+- After a new raw release, the job idle-claims a `process_dataset` notebook from `REDIVIS_PROCESS_WORKFLOW_POOL` (`process_dataset:zr0v` and `process_dataset_copy1:y0tn`). A Firestore lease on the admin DB (`locks/process_dataset_*`) is taken before re-pointing that copy, held until our notebook job finishes, and heartbeated so a crash expires. If every copy is busy or leased, the job waits up to `REDIVIS_PROCESS_BUSY_RETRY_MAX_SECONDS` (default 6 hours). On `Notebook is already running` or a held lease, it tries the other copy immediately. Cron payloads are unchanged.
 - After `process_dataset` starts, completion is bound to a **new** `currentJob.id` (not `lastRunJob`, which can be the previous site) — not to the live workflow datasource pointer, since another site may re-point the shared source after our job finishes.
 - When the notebook finishes successfully, the validator **releases** the unmarked processed dataset (the notebook writes an unreleased `next` version; release is not done inside the workflow). Airtable **Redivis processed dataset last update** is written only when that `release()` actually publishes a new processed version. If the notebook or that release fails, the Cloud Run Job **exits 1** so Scheduler retries.
 - Quiet GCS day / retry (no new raw): see the decision tree below. Leftover processed `next` is `release()`d if the last Firestore log has `process_dataset.ran=true` and `next` is timestamp-fresh vs current raw **or** Redivis omits those version timestamps (so freshness cannot be computed). A fresh-looking `next` after a failed notebook is treated as incomplete and the notebook is re-run. A `next` known to be older than current raw is also re-run, not published.
@@ -236,6 +237,15 @@ verification/writeback and still sends Slack:
 {"operation": "open_assignments_sync", "dry_run": false}
 ```
 
+```json
+{"operation": "force_data_refresh", "update": null, "dry_run": false}
+```
+
+`update` is copied onto each per-site job. Omit or `null` force-uploads raw and
+releases processed. `"raw"` stops after the raw release. `"processed"` leaves
+raw in place and only runs the notebook. `dry_run: true` lists the sites
+without starting jobs. The same switch is `python force_data_refresh.py --update processed`.
+
 ## Local development
 
 ### Python (no Docker)
@@ -315,7 +325,7 @@ API-Key: <validator api key>
 
 Optional `"operation"` for auxiliary jobs: `weekly_report`,
 `daily_redivis_datasets_report`, `open_assignments_sync`,
-`redivis_individual_release`, `migrate_scheduler_jobs`.
+`redivis_individual_release`, `force_data_refresh`, `migrate_scheduler_jobs`.
 
 ### Postman / curl example
 
@@ -337,12 +347,18 @@ only launches it and returns immediately with execution metadata.
 python trigger_job.py payload.json
 ```
 
-**Force refresh** every Dataset row whose `Redivis processed dataset last update` is set. Each job force-uploads raw, runs the notebook, releases the processed dataset, and posts Slack:
+**Force refresh** every Dataset row whose `Redivis processed dataset last update` is set. Each job force-uploads raw, runs the notebook, releases the processed dataset, and posts Slack. `--update processed` leaves raw in place. The same body can be POSTed to the HTTP trigger or set as a Scheduler payload:
+
+```json
+{"operation": "force_data_refresh", "update": "processed"}
+```
 
 ```bash
 python force_data_refresh.py --dry-run
 python force_data_refresh.py                  # Cloud Run Job per site
 python force_data_refresh.py --runtime local  # this machine, one site at a time
+python force_data_refresh.py --update processed
+python force_data_refresh.py --update raw --dry-run
 ```
 
 **gcloud** with a JSON file:
