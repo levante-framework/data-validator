@@ -550,7 +550,7 @@ class EntityController:
                 trial_model = core_models.LevanteTrial(**trial)
                 # remove instruction and training
                 if ("instruction" in str(trial_model.assessment_stage or "").lower() or
-                        "display" in str(trial_model.trial_mode or "").lower() or
+                        "display" in str(trial.get("trial_mode") or "").lower() or
                         "training" in str(trial_model.corpus_trial_type or "").lower()):
                     continue
                 is_test_trial = (trial_model.assessment_stage == 'test_response' or
