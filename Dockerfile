@@ -1,3 +1,4 @@
+# Keep the floating slim tag. CI fails unless this image can offer TLS 1.3 X25519MLKEM768.
 FROM python:3.12-slim
 
 WORKDIR /app
