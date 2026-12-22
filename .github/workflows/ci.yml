@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  hybrid-tls:
+    name: Hybrid TLS runtime
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t data-validator .
+
+      - name: Start hybrid-only TLS 1.3 server
+        run: |
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/hybrid-key.pem -out /tmp/hybrid-cert.pem -days 1 -nodes -subj '/CN=localhost'
+          node <<'EOF' >/tmp/hybrid-server.log 2>&1 &
+          const tls = require('tls');
+          const fs = require('fs');
+          tls.createServer({
+            key: fs.readFileSync('/tmp/hybrid-key.pem'),
+            cert: fs.readFileSync('/tmp/hybrid-cert.pem'),
+            minVersion: 'TLSv1.3',
+            ecdhCurve: 'X25519MLKEM768',
+          }, (socket) => socket.end('ok')).listen(9443, '0.0.0.0');
+          EOF
+          for i in $(seq 1 20); do
+            node -e 'const tls=require("tls"); const s=tls.connect({host:"127.0.0.1",port:9443,servername:"localhost",rejectUnauthorized:false,ecdhCurve:"X25519MLKEM768",minVersion:"TLSv1.3"},()=>{s.end(); process.exit(0)}); s.on("error",()=>process.exit(1));' && exit 0
+            sleep 0.25
+          done
+          echo "hybrid-only server did not start"
+          cat /tmp/hybrid-server.log
+          exit 1
+
+      - name: Assert image offers X25519MLKEM768 and keeps classical fallback
+        run: docker run --rm --network host -v "$PWD/scripts/check_hybrid_tls.py:/tmp/check_hybrid_tls.py:ro" data-validator python /tmp/check_hybrid_tls.py
